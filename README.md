@@ -12,6 +12,15 @@ TP Final - Bootcamp 5.0 Data & Cloud. Pipeline ETL con Python/Pandas sobre el da
 3. Instalar dependencias:
    `pip install -r requirements.txt`
 4. Descomprimir los CSVs de Synthea dentro de la carpeta `raw_data/`.
+5. Crear el archivo de variables de entorno local y configurar contraseñas reales (solo letras y números, sin símbolos):
+   `cp .env.sample .env`
+6. Con Docker Desktop abierto, levantar PostgreSQL, pgAdmin y Metabase:
+   `docker compose up -d`
+
+### Accesos locales (Docker)
+- **PostgreSQL:** `localhost:5432` (desde el Notebook con SQLAlchemy) o host `postgres-db` (desde pgAdmin/Metabase).
+- **pgAdmin:** `http://localhost:8080`
+- **Metabase:** `http://localhost:4000`
 
 
 ## Alcance del MVP
