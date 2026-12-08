@@ -30,3 +30,44 @@ TP Final - Bootcamp 5.0 Data & Cloud. Pipeline ETL con Python/Pandas sobre el da
 
 ### Bonus / Fase 2 (Post-MVP)
 - **Machine Learning aplicado (en Notebook):** Entrenamiento de un modelo de segmentación de pacientes (*K-Means*) o predicción de costos de consulta (*Regresión*) sobre los datos limpios, guardando los resultados en una tabla adicional del esquema `analytics` para visualizarlos en una 5.ª pestaña de Metabase.
+
+
+## Stack y Arquitectura
+
+### Stack Tecnológico
+| Capa | Tecnologías | Rol en el proyecto |
+| :--- | :--- | :--- |
+| **ETL y Limpieza (Local)** | Python, Pandas, SQLAlchemy, Jupyter Notebook | Exploración, limpieza de los 8 CSVs de Synthea y carga inicial a PostgreSQL. |
+| **Base de Datos y Modelado** | PostgreSQL 16, SQL, pgAdmin 4 | Almacenamiento transaccional (`public`) y modelo estrella analítico (`analytics`). |
+| **BI / Visualización (Front)** | Metabase | Construcción de dashboards interactivos, KPIs y filtros globales. |
+| **Contenedores y Versionado** | Docker, Docker Compose, Git, GitHub | Orquestación de servicios y trabajo colaborativo con control de versiones. |
+| **Hosting y Cloud** | AWS EC2 (Amazon Linux 2023), AWS Security Groups, AWS S3 *(opcional)* | Despliegue público en la nube, apertura de puertos (`4000` y `8080`) y resguardo del dump. |
+
+### Esquema de Arquitectura
+
+```mermaid
+flowchart LR
+    subgraph Local["PC Local (Equipo)"]
+        CSV["Synthea CSVs (8 tablas)"] --> PY["Python / Pandas (Jupyter)"]
+        PY --> REPO_L["Repo Git Local"]
+    end
+
+    REPO_L -->|git push| GH["GitHub Repository"]
+
+    subgraph AWS["AWS Cloud"]
+        subgraph SG["Security Group (Puertos 22, 4000, 8080)"]
+            subgraph EC2["Instancia EC2 (Amazon Linux 2023 - t3.small)"]
+                GH -->|git pull| REPO_S["Repo en Servidor"]
+                subgraph DOCKER["Docker Network (docker-compose)"]
+                    PG[("PostgreSQL 16<br/>public + analytics")]
+                    PGA["pgAdmin 4<br/>:8080 -> :80"]
+                    MB["Metabase<br/>:4000 -> :3000"]
+                    PGA <--> PG
+                    MB <--> PG
+                end
+            end
+        end
+    end
+
+    USERS(("Usuarios / Navegador")) -->|http://IP:4000| MB
+    DEV(("Equipo / Admin")) -->|http://IP:8080| PGA
