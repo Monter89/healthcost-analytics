@@ -50,7 +50,7 @@ TP Final - Bootcamp 5.0 Data & Cloud. Pipeline ETL con Python/Pandas sobre el da
 | **Base de Datos y Modelado** | PostgreSQL 16, SQL, pgAdmin 4 | Almacenamiento transaccional (`public`) y modelo estrella analítico (`analytics`). |
 | **BI / Visualización (Front)** | Metabase | Construcción de dashboards interactivos, KPIs y filtros globales. |
 | **Contenedores y Versionado** | Docker, Docker Compose, Git, GitHub | Orquestación de servicios y trabajo colaborativo con control de versiones. |
-| **Hosting y Cloud** | AWS EC2 (Amazon Linux 2023), AWS Security Groups, AWS S3 *(opcional)* | Despliegue público en la nube, apertura de puertos (`4000` y `8080`) y resguardo del dump. |
+| **Hosting y Cloud** | AWS EC2 (Amazon Linux 2023), AWS S3, AWS IAM (Role), Security Groups | Despliegue en la nube, almacenamiento seguro del dump en S3 y acceso sin credenciales hardcodeadas mediante IAM Role. |
 
 ### Esquema de Arquitectura
 
@@ -58,15 +58,18 @@ TP Final - Bootcamp 5.0 Data & Cloud. Pipeline ETL con Python/Pandas sobre el da
 flowchart LR
     subgraph Local["PC Local (Equipo)"]
         CSV["Synthea CSVs (8 tablas)"] --> PY["Python / Pandas (Jupyter)"]
-        PY --> REPO_L["Repo Git Local"]
+        PY --> DUMP["pg_dump (synthea_ready.sql)"]
+        PY --> REPO_L["Repo Git Local (Solo código)"]
     end
 
     REPO_L -->|git push| GH["GitHub Repository"]
+    DUMP -->|Upload| S3[("AWS S3 (Bucket Privado)<br/>dump/synthea_ready.sql")]
 
     subgraph AWS["AWS Cloud"]
         subgraph SG["Security Group (Puertos 22, 4000, 8080)"]
-            subgraph EC2["Instancia EC2 (Amazon Linux 2023 - t3.small)"]
+            subgraph EC2["Instancia EC2 (Amazon Linux 2023 - t3.small)<br/>+ IAM Role (S3ReadOnly)"]
                 GH -->|git pull| REPO_S["Repo en Servidor"]
+                S3 -->|aws s3 cp| REPO_S
                 subgraph DOCKER["Docker Network (docker-compose)"]
                     PG[("PostgreSQL 16<br/>public + analytics")]
                     PGA["pgAdmin 4<br/>:8080 -> :80"]
