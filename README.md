@@ -50,36 +50,41 @@ TP Final - Bootcamp 5.0 Data & Cloud. Pipeline ETL con Python/Pandas sobre el da
 | **Base de Datos y Modelado** | PostgreSQL 16, SQL, pgAdmin 4 | Almacenamiento transaccional (`public`) y modelo estrella analítico (`analytics`). |
 | **BI / Visualización (Front)** | Metabase | Construcción de dashboards interactivos, KPIs y filtros globales. |
 | **Contenedores y Versionado** | Docker, Docker Compose, Git, GitHub | Orquestación de servicios y trabajo colaborativo con control de versiones. |
-| **Hosting y Cloud** | AWS EC2 (Amazon Linux 2023), AWS S3, AWS IAM (Role), Security Groups | Despliegue en la nube, almacenamiento seguro del dump en S3 y acceso sin credenciales hardcodeadas mediante IAM Role. |
+| **Hosting y Cloud** | AWS S3, AWS RDS (PostgreSQL 16), AWS EC2, AWS IAM, Security Groups | Data Lake privado en S3 (`raw/` y `clean/`), base de datos administrada en RDS y despliegue de Metabase en EC2 con Docker. |
 
 ### Esquema de Arquitectura
 
-```mermaid
 flowchart LR
     subgraph Local["PC Local (Equipo)"]
         CSV["Synthea CSVs (8 tablas)"] --> PY["Python / Pandas (Jupyter)"]
-        PY --> DUMP["pg_dump (synthea_ready.sql)"]
-        PY --> REPO_L["Repo Git Local (Solo código)"]
+        PY --> REPO_L["Repo Git Local (Código + SQL)"]
     end
 
     REPO_L -->|git push| GH["GitHub Repository"]
-    DUMP -->|Upload| S3[("AWS S3 (Bucket Privado)<br/>dump/synthea_ready.sql")]
 
     subgraph AWS["AWS Cloud"]
-        subgraph SG["Security Group (Puertos 22, 4000, 8080)"]
-            subgraph EC2["Instancia EC2 (Amazon Linux 2023 - t3.small)<br/>+ IAM Role (S3ReadOnly)"]
+        S3[("AWS S3 (Data Lake Privado)<br/>raw/ + clean/")]
+
+        subgraph SG_RDS["Security Group RDS (Puerto 5432)"]
+            RDS[("AWS RDS - PostgreSQL 16<br/>Esquemas: public + analytics")]
+        end
+
+        subgraph SG_EC2["Security Group EC2 (Puertos 22, 4000, 8080)"]
+            subgraph EC2["Instancia EC2 (Amazon Linux 2023)"]
                 GH -->|git pull| REPO_S["Repo en Servidor"]
-                S3 -->|aws s3 cp| REPO_S
-                subgraph DOCKER["Docker Network (docker-compose)"]
-                    PG[("PostgreSQL 16<br/>public + analytics")]
-                    PGA["pgAdmin 4<br/>:8080 -> :80"]
+                subgraph DOCKER["Docker Compose (BI / Admin)"]
                     MB["Metabase<br/>:4000 -> :3000"]
-                    PGA <--> PG
-                    MB <--> PG
+                    PGA["pgAdmin 4 (Opcional)<br/>:8080 -> :80"]
                 end
             end
         end
+
+        MB <-->|TCP 5432 (Solo desde SG EC2)| RDS
+        PGA <-->|TCP 5432 (Solo desde SG EC2)| RDS
     end
 
-    USERS(("Usuarios / Navegador")) -->|http://IP:4000| MB
-    DEV(("Equipo / Admin")) -->|http://IP:8080| PGA
+    CSV -->|Respaldo raw/| S3
+    PY -->|Sube datos limpios clean/| S3
+    PY -->|Carga ETL + SQL (IP Equipo)| RDS
+    USERS(("Usuarios / Navegador")) -->|http://IP-EC2:4000| MB
+    DEV(("Equipo / Admin")) -->|http://IP-EC2:8080| PGA
