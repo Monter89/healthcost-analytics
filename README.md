@@ -80,12 +80,13 @@ flowchart LR
             end
         end
 
-        MB <-->|TCP 5432 (Solo desde SG EC2)| RDS
-        PGA <-->|TCP 5432 (Solo desde SG EC2)| RDS
+        MB <-->|"TCP 5432 (Solo desde SG EC2)"| RDS
+        PGA <-->|"TCP 5432 (Solo desde SG EC2)"| RDS
     end
 
-    CSV -->|Respaldo raw/| S3
-    PY -->|Sube datos limpios clean/| S3
-    PY -->|Carga ETL + SQL (IP Equipo)| RDS
-    USERS(("Usuarios / Navegador")) -->|http://IP-EC2:4000| MB
-    DEV(("Equipo / Admin")) -->|http://IP-EC2:8080| PGA
+    CSV -->|"Respaldo raw/"| S3
+    PY -->|"Sube datos limpios clean/"| S3
+    PY -->|"Carga ETL + SQL (IP Equipo)"| RDS
+    USERS(("Usuarios / Navegador")) -->|"http://IP-EC2:4000"| MB
+    DEV(("Equipo / Admin")) -->|"http://IP-EC2:8080"| PGA
+```
