@@ -54,6 +54,7 @@ TP Final - Bootcamp 5.0 Data & Cloud. Pipeline ETL con Python/Pandas sobre el da
 
 ### Esquema de Arquitectura
 
+```mermaid
 flowchart LR
     subgraph Local["PC Local (Equipo)"]
         CSV["Synthea CSVs (8 tablas)"] --> PY["Python / Pandas (Jupyter)"]
