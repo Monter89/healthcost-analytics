@@ -1,0 +1,2 @@
+# Salida del ETL (Notebook 01) y del ML (Notebook 02).
+# Los CSV/Parquet generados NO se versionan (ver .gitignore).
