@@ -1,9 +1,5 @@
--- =====================================================================
--- HealthCost Analytics — 01_schema_public.sql
--- Esquema transaccional `public`: salida limpia del ETL (Notebook 01).
--- Ejecutar ANTES de cargar los CSV limpios. Idempotente.
--- Se monta automáticamente en Docker (docker-entrypoint-initdb.d).
--- =====================================================================
+-- Esquema public, salida del ETL (Notebook 01).
+-- Ejecutar antes de cargar los CSV. En Docker lo aplica el initdb.
 
 CREATE TABLE IF NOT EXISTS public.organizations (
     organization_id TEXT PRIMARY KEY,
@@ -147,3 +143,7 @@ CREATE INDEX IF NOT EXISTS ix_conditions_patient  ON public.conditions (patient_
 CREATE INDEX IF NOT EXISTS ix_procedures_patient  ON public.procedures (patient_id);
 CREATE INDEX IF NOT EXISTS ix_medications_patient ON public.medications (patient_id);
 CREATE INDEX IF NOT EXISTS ix_providers_org       ON public.providers (organization_id);
+-- evita que el DELETE de recarga recorra toda la tabla por cada encounter
+CREATE INDEX IF NOT EXISTS ix_conditions_encounter  ON public.conditions (encounter_id);
+CREATE INDEX IF NOT EXISTS ix_procedures_encounter  ON public.procedures (encounter_id);
+CREATE INDEX IF NOT EXISTS ix_medications_encounter ON public.medications (encounter_id);

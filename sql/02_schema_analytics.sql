@@ -1,21 +1,11 @@
--- =====================================================================
--- HealthCost Analytics — 02_schema_analytics.sql
--- Esquema analítico `analytics`: modelo estrella para Metabase.
--- Ejecutar DESPUÉS de cargar `public` con el Notebook 01 (ETL).
--- Idempotente: puede re-ejecutarse (INSERT ... ON CONFLICT).
--- Para una recarga limpia: DROP SCHEMA analytics CASCADE; y re-ejecutar.
--- IMPORTANTE (DDL con CREATE TABLE IF NOT EXISTS): antes de ejecutar
--- este archivo correr DROP SCHEMA analytics CASCADE; de lo contrario
--- no se crean las columnas nuevas en una fact_encounters preexistente.
--- Nota: medications.total_cost es acumulado de todas las dispensas y
--- queda atribuido al encuentro donde empezó la receta.
--- =====================================================================
+-- Esquema analytics, modelo estrella para Metabase.
+-- Ejecutar después de cargar public con el Notebook 01.
+-- Antes correr DROP SCHEMA analytics CASCADE: el CREATE TABLE IF NOT EXISTS
+-- no agrega columnas a una fact_encounters ya creada.
+-- medications.total_cost acumula todas las dispensas y queda en el encuentro inicial.
 
 CREATE SCHEMA IF NOT EXISTS analytics;
 
--- ---------------------------------------------------------------------
--- Dimensiones
--- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS analytics.dim_date (
     date_id   DATE PRIMARY KEY,
     year      SMALLINT NOT NULL,
@@ -104,9 +94,6 @@ CREATE TABLE IF NOT EXISTS analytics.dim_payer (
     member_months           INTEGER
 );
 
--- ---------------------------------------------------------------------
--- Hechos: grano = 1 fila por encuentro (encounter)
--- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS analytics.fact_encounters (
     encounter_id        TEXT PRIMARY KEY,
     encounter_date_id   DATE REFERENCES analytics.dim_date (date_id),
@@ -127,12 +114,12 @@ CREATE TABLE IF NOT EXISTS analytics.fact_encounters (
     payer_coverage      NUMERIC(16,2),
     procedures_cost     NUMERIC(16,2),
     medications_cost    NUMERIC(16,2),
-    full_cost           NUMERIC(16,2),  -- base_encounter_cost + procedures_cost + medications_cost
-    payer_coverage_total NUMERIC(16,2), -- payer_coverage + SUM(medications.payer_coverage) por encuentro
-    patient_cost_base   NUMERIC(16,2)  -- total_claim_cost - payer_coverage; basado solo en la base de la consulta; no hay cobertura de procedimientos en el dataset
+    full_cost           NUMERIC(16,2),
+    payer_coverage_total NUMERIC(16,2),
+    patient_cost_base   NUMERIC(16,2)  -- total_claim_cost - payer_coverage; sin cobertura de procedimientos en el dataset
 );
 
--- Salida del Notebook 02 (ML - segmentación K-Means). Vacía hasta ejecutarlo.
+-- la llena el Notebook 02
 CREATE TABLE IF NOT EXISTS analytics.patient_segments (
     patient_id    TEXT PRIMARY KEY REFERENCES analytics.dim_patient (patient_id),
     segment_id    INTEGER NOT NULL,
@@ -142,9 +129,6 @@ CREATE TABLE IF NOT EXISTS analytics.patient_segments (
     updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- ---------------------------------------------------------------------
--- Población (requiere `public` ya cargado)
--- ---------------------------------------------------------------------
 INSERT INTO analytics.dim_date
 SELECT d::date,
        EXTRACT(YEAR FROM d)::smallint,
@@ -188,15 +172,14 @@ SELECT payer_id, name, address, city, state_headquartered, zip, phone,
 FROM public.payers
 ON CONFLICT (payer_id) DO NOTHING;
 
+-- se suma por encuentro antes de joinear, si no se cuenta dos veces
 WITH proc_agg AS (
-    -- Agregado por encounter_id ANTES de joinear: nunca sumar tras un JOIN directo a procedures.
     SELECT encounter_id,
            COALESCE(SUM(base_cost), 0) AS procedures_cost
     FROM public.procedures
     GROUP BY encounter_id
 ),
 med_agg AS (
-    -- Agregado por encounter_id ANTES de joinear: nunca sumar tras un JOIN directo a medications.
     SELECT encounter_id,
            COALESCE(SUM(total_cost), 0) AS medications_cost,
            COALESCE(SUM(payer_coverage), 0) AS medications_payer_coverage
@@ -207,7 +190,6 @@ INSERT INTO analytics.fact_encounters
 SELECT e.encounter_id,
        e.start_ts::date,
        e.start_ts, e.stop_ts,
-       -- duration_minutes: NULL cuando stop_ts - start_ts > 30 días (178 casos)
        CASE WHEN e.stop_ts - e.start_ts > INTERVAL '30 days' THEN NULL
             ELSE EXTRACT(EPOCH FROM (e.stop_ts - e.start_ts)) / 60.0 END,
        e.patient_id, e.provider_id, e.organization_id, e.payer_id,
@@ -235,9 +217,6 @@ CREATE INDEX IF NOT EXISTS ix_fact_provider ON analytics.fact_encounters (provid
 ANALYZE analytics.dim_patient;
 ANALYZE analytics.fact_encounters;
 
--- ---------------------------------------------------------------------
--- Vistas de apoyo para Metabase (opcionales; equivalen a preguntas SQL)
--- ---------------------------------------------------------------------
 CREATE OR REPLACE VIEW analytics.vw_monthly_kpis AS
 SELECT d.year, d.month, d.month_name,
        COUNT(*)                              AS encounters,
