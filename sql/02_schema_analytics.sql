@@ -182,7 +182,7 @@ WITH proc_agg AS (
 med_agg AS (
     SELECT encounter_id,
            COALESCE(SUM(total_cost), 0) AS medications_cost,
-           COALESCE(SUM(payer_coverage), 0) AS medications_payer_coverage
+           COALESCE(SUM(payer_coverage * dispenses), 0) AS medications_payer_coverage
     FROM public.medications
     GROUP BY encounter_id
 )

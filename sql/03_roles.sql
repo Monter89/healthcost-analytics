@@ -1,4 +1,10 @@
 -- Roles y auditoría ETL (esquema etl).
+--Estado: todavía no se aplicó en el proyecto. Si se aplica, no definir ETL_USER en .env: 
+-- la carga con ese usuario falla porque no es dueño de las tablas. 
+-- Si se recrea analytics, hay que volver a ejecutar el script.
+
+
+
 -- Ejecutar después de 01_schema_public.sql y 02_schema_analytics.sql, así los GRANT aplican enseguida:
 --   psql -v ON_ERROR_STOP=1 \
 --        -v etl_password="$ETL_USER_PASSWORD" \
@@ -7,6 +13,8 @@
 -- En PowerShell:  $env:ETL_USER_PASSWORD = "..."; psql -v etl_password=$env:ETL_USER_PASSWORD ...
 -- Las variables deben estar definidas y no vacías antes de ejecutar.
 -- Las passwords nunca van hardcodeadas.
+
+
 
 CREATE SCHEMA IF NOT EXISTS etl;
 

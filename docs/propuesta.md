@@ -5,13 +5,31 @@ TP Final · Bootcamp Data & Cloud — Equipo: `[completar nombres]`
 ## 1. Problema
 
 Los datos clínicos y de facturación están dispersos en múltiples tablas operacionales
-(pacientes, encuentros, prestaciones, medicamentos, pagadores) sin una vista analítica
-unificada. Esto impide responder preguntas ejecutivas básicas:
+(pacientes, encuentros, prestaciones, medicamentos, pagadores) sin una vista analítica unificada.
 
-- ¿Cuánto cuesta atender, quién paga y cuánto queda a cargo del paciente?
-- ¿Dónde y cómo se concentran los encuentros (tipo, sede, especialidad)?
-- ¿Qué pagadores y organizaciones concentran el costo y la actividad?
-- ¿Existen perfiles de pacientes de alto costo / alta utilización que ameriten gestión diferenciada?
+### Preguntas de negocio
+
+KPIs ejecutivos
+- ¿Cuánto cuesta realmente atender? total_claim_cost no incluye procedimientos ni medicación, por eso el costo se calcula como full_cost. Se responde con fact_encounters (full_cost, procedures_cost, medications_cost).
+- ¿Qué parte del costo se concentra en pocos pacientes? Se responde agrupando full_cost por paciente.
+
+Operación y tendencias
+- ¿Cómo evolucionan los encuentros y el costo entre 2011 y 2019, el período parejo? Se responde con fact_encounters y dim_date.
+- ¿Qué tipo de encuentro (encounter_class) pesa más en costo que en cantidad? Se responde comparando su porcentaje de encuentros con su porcentaje de costo.
+- ¿Cuánto dura un encuentro, excluyendo los 178 de más de 30 días? Se responde con duration_minutes, que queda en NULL para esos casos.
+
+Clínico y rankings
+- ¿Qué procedimientos, medicamentos y motivos de encuentro generan más costo y no solo más frecuencia? Se agrega por encounter_id antes de cruzar tablas, porque conditions, procedures y medications tienen varias filas por encuentro.
+
+Cobertura y geografía
+- ¿Qué pagadores cubren proporcionalmente más o menos, y cuánto queda sin cobertura registrada? Se responde con payer_coverage_total y full_cost por pagador.
+- ¿Hay diferencias de costo por paciente entre ciudades? Se responde con las ubicaciones de public.patients.
+
+Calidad del sistema
+- 4.751 prestadores (81 %) no registran encuentros: ¿qué implica para la capacidad real?
+- Los 371 encuentros duplicados se conservan: ¿cuánto costo representan?
+
+Las respuestas y los números van en docs/informe.md.
 
 ## 2. Objetivo general
 
@@ -46,9 +64,8 @@ exponga en **Metabase**, con despliegue contenerizado (**Docker**) y respaldo/cl
 Quedan fuera (out of scope): `observations`, `supplies`, `devices`, `allergies`,
 `imaging_studies`, `careplans`, `immunizations`, `payer_transitions` (alto volumen / sin foco ejecutivo en costo de encuentros).
 
-> Volúmenes observados en la copia local: organizations ~1.119, providers ~5.855, payers 10,
-> patients ~1.171, encounters ~53.346, conditions ~8.376, procedures ~34.981, medications ~42.989.
-> (`[validar tras corrida del Notebook 01: clean_data/data_quality_report.csv]`)
+> Volúmenes verificados tras la carga: organizations 1.119, providers 5.855, payers 10,
+> patients 1.171, encounters 53.346, conditions 8.376, procedures 34.981, medications 42.989.
 
 ## 4. Arquitectura propuesta
 
@@ -75,7 +92,7 @@ flowchart LR
 ```
 
 - **Rutas**: `raw_data/` (originales) → `clean_data/` (ETL) → PostgreSQL `public` → `analytics` (estrella) → Metabase.
-- **Orden obligatorio**: `sql/01_schema_public.sql` → Notebook 01 → `sql/02_schema_analytics.sql` → Notebook 02 → dashboards.
+- El Notebook 01 aplica sql/01_schema_public.sql, carga public y después ejecuta sql/02_schema_analytics.sql. El Notebook 02 va al final. Al crear la base desde cero, Docker también aplica el 01 por initdb.
 
 ## 5. Alcance
 
@@ -101,13 +118,16 @@ flowchart LR
 | Identificadores sensibles en `patients` (SSN, documentos) | Se descartan en el ETL; no llegan a la BD (ver `01_limpieza_etl.ipynb`) |
 | ZIPs como enteros pierden ceros iniciales | ZIP tratado como texto con `zfill(5)` |
 | FK `public` rechaza huérfanos | Control de huérfanos en Notebook 01 antes de cargar `encounters` y tablas de eventos |
-| Costos inconsistentes (`payer_coverage > total_claim_cost`) | Reporte de calidad; `patient_cost` acotado solo como cálculo, sin alterar el dato fuente |
+| En el dataset total_claim_cost es igual al costo base del encuentro en las 53.346 filas (no suma procedimientos ni medicación) | Se calcula full_cost = base + procedimientos + medicación, agregando por encuentro antes del join. Costo total real: 279.457.727,77. |
+| 178 encuentros con stop más de 30 días posterior a start | Se conservan en public; en analytics la duración queda en NULL. |
+| 371 encuentros duplicados por paciente, fecha, code y prestador | Se registran en el control de calidad y se conservan: tienen ids y registros hijos distintos. |
+| `payer_coverage > total_claim_cost` | Reporte de calidad; el dato fuente no se altera. |
 | Credenciales en el repo | `.env` ignorado por Git; `.env.sample` con placeholders alfanuméricos |
 
 ## 7. Criterios de aceptación
 
-- [ ] Notebook 01 corre de punta a punta y genera `clean_data/` + carga `public` sin error.
-- [ ] `sql/02_schema_analytics.sql` puebla `analytics` (conteo de `fact_encounters` = `public.encounters`).
+- [x] Notebook 01 corre de punta a punta y genera `clean_data/` + carga `public` sin error.
+- [x] `sql/02_schema_analytics.sql` puebla `analytics` (conteo de `fact_encounters` = `public.encounters`).
 - [ ] Metabase conectado a PostgreSQL muestra las 4 pestañas con filtros globales funcionando.
 - [ ] `docker compose up -d` levanta los 3 servicios en local; en EC2 se accede por `:4000`.
 - [ ] (Bonus) Notebook 02 genera segmentos y los persiste en `analytics.patient_segments`.
