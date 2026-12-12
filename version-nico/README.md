@@ -13,6 +13,7 @@ Mi versión del ETL, el modelo estrella y el dashboard, para comparar con las de
 | `sql/04_prediccion.sql` | regresión lineal y alerta para 2020 |
 | `metabase/crear_dashboard.py` | arma el dashboard de 5 pestañas con la API de Metabase |
 | `docs/informe_a_b_c.md` | puntos a, b y c del informe |
+| `docs/informe_d_e.md` | puntos d y e del informe (herramientas y diagrama) |
 
 ## Cómo correrlo
 
