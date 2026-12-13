@@ -136,7 +136,7 @@ CREATE TABLE IF NOT EXISTS analytics.patient_segments (
     patient_id    TEXT PRIMARY KEY REFERENCES analytics.dim_patient (patient_id),
     segment_id    INTEGER NOT NULL,
     segment_name  TEXT NOT NULL,
-    total_claim_cost NUMERIC(16,2),
+    costo_total      NUMERIC(16,2),
     encounter_count  INTEGER,
     updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
