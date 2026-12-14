@@ -21,6 +21,23 @@ STRING_DTYPES = {
     "passport": "string",
 }
 
+MESES_ES = {
+    1: "Enero", 2: "Febrero", 3: "Marzo", 4: "Abril",
+    5: "Mayo", 6: "Junio", 7: "Julio", 8: "Agosto",
+    9: "Septiembre", 10: "Octubre", 11: "Noviembre", 12: "Diciembre",
+}
+
+MESES_CORTOS_ES = {
+    1: "Ene", 2: "Feb", 3: "Mar", 4: "Abr",
+    5: "May", 6: "Jun", 7: "Jul", 8: "Ago",
+    9: "Sep", 10: "Oct", 11: "Nov", 12: "Dic",
+}
+
+DIAS_ES = {
+    1: "Lunes", 2: "Martes", 3: "Miércoles", 4: "Jueves",
+    5: "Viernes", 6: "Sábado", 7: "Domingo",
+}
+
 
 def get_db_engine():
     """Construye el engine de SQLAlchemy a partir de las variables definidas en .env."""
@@ -64,8 +81,31 @@ def _copy_dataframe(raw_conn, df: pd.DataFrame, table_name: str) -> None:
         cur.copy_expert(copy_sql, buffer)
 
 
+def _build_dim_date(min_date: pd.Timestamp, max_date: pd.Timestamp) -> pd.DataFrame:
+    """Construye la dimensión calendario conformada cubriendo años completos."""
+    start_date = f"{min_date.year}-01-01"
+    end_date = f"{max_date.year}-12-31"
+    dates = pd.date_range(start=start_date, end=end_date, freq="D")
+    dow_iso = dates.dayofweek + 1  # 1 = Lunes, 7 = Domingo
+
+    return pd.DataFrame({
+        "date_id": dates.strftime("%Y%m%d").astype(int),
+        "full_date": dates.strftime("%Y-%m-%d"),
+        "year": dates.year.astype(int),
+        "quarter": dates.quarter.astype(int),
+        "quarter_name": "Q" + dates.quarter.astype(str),
+        "month_num": dates.month.astype(int),
+        "month_name": dates.month.map(MESES_ES),
+        "month_short": dates.month.map(MESES_CORTOS_ES),
+        "day_of_month": dates.day.astype(int),
+        "day_of_week": dow_iso.astype(int),
+        "day_name": pd.Series(dow_iso).map(DIAS_ES).values,
+        "is_weekend": (dow_iso >= 6),
+    })
+
+
 def build_star_schema_frames(clean_dir: Path = CLEAN_DIR) -> dict[str, pd.DataFrame]:
-    """Prepara las 4 dimensiones y las 2 tablas de hechos del modelo híbrido."""
+    """Prepara las 5 dimensiones (incluida dim_date) y las 2 tablas de hechos."""
     patients_raw = pd.read_csv(clean_dir / "patients.csv", dtype=STRING_DTYPES)
     payers_raw = pd.read_csv(clean_dir / "payers.csv", dtype=STRING_DTYPES)
     orgs_raw = pd.read_csv(clean_dir / "organizations.csv", dtype=STRING_DTYPES)
@@ -95,7 +135,7 @@ def build_star_schema_frames(clean_dir: Path = CLEAN_DIR) -> dict[str, pd.DataFr
     dim_providers = providers_raw.rename(columns={"id": "provider_id"}).copy()
     dim_providers["city"] = dim_providers["city"].astype("string").str.title()
 
-    # 5. fact_encounters (agregamos distancia Haversine y conteo de ítems clínicos)
+    # 5. fact_encounters (agregamos distancia Haversine, conteo de ítems y date_id)
     fact_encounters = encounters_raw.rename(columns={
         "id": "encounter_id",
         "start": "start_at",
@@ -104,6 +144,9 @@ def build_star_schema_frames(clean_dir: Path = CLEAN_DIR) -> dict[str, pd.DataFr
         "reasoncode": "reason_code",
         "reasondescription": "reason_description",
     }).copy()
+
+    enc_dates = pd.to_datetime(fact_encounters["start_at"], format="mixed", utc=True).dt.tz_localize(None)
+    fact_encounters["date_id"] = enc_dates.dt.strftime("%Y%m%d").astype(int)
 
     geo_merge = (
         fact_encounters[["encounter_id", "patient_id", "organization_id"]]
@@ -135,9 +178,8 @@ def build_star_schema_frames(clean_dir: Path = CLEAN_DIR) -> dict[str, pd.DataFr
     for col in ["conditions_count", "medications_count", "procedures_count"]:
         fact_encounters[col] = fact_encounters[col].fillna(0).astype(int)
 
-    # Orden explícito de columnas igual al DDL de fact_encounters
     fact_encounters = fact_encounters[[
-        "encounter_id", "patient_id", "organization_id", "provider_id", "payer_id",
+        "encounter_id", "patient_id", "organization_id", "provider_id", "payer_id", "date_id",
         "start_at", "stop_at", "encounter_year", "encounter_class", "code", "description",
         "reason_code", "reason_description", "base_encounter_cost", "total_claim_cost",
         "payer_coverage", "patient_out_of_pocket", "claim_coverage_rate_pct",
@@ -145,7 +187,7 @@ def build_star_schema_frames(clean_dir: Path = CLEAN_DIR) -> dict[str, pd.DataFr
         "conditions_count", "medications_count", "procedures_count",
     ]]
 
-    # 6. fact_clinical_items (unificación vertical heredando org/provider/payer desde encounters)
+    # 6. fact_clinical_items (unificación vertical heredando org/provider/payer y date_id)
     enc_lookup = fact_encounters[["encounter_id", "organization_id", "provider_id", "payer_id"]]
 
     # 6a. Conditions -> Clinical Items
@@ -237,12 +279,21 @@ def build_star_schema_frames(clean_dir: Path = CLEAN_DIR) -> dict[str, pd.DataFr
     })
 
     fact_clinical_items = pd.concat([cond_df, med_df, proc_df], ignore_index=True)
+    item_dates = pd.to_datetime(fact_clinical_items["start_at"], format="mixed", utc=True).dt.tz_localize(None)
+    fact_clinical_items["date_id"] = item_dates.dt.strftime("%Y%m%d").astype(int)
+
+    # 7. dim_date (se genera al final para abarcar el rango exacto de ambas fact tables,
+    #    pero se devuelve antes de las facts para respetar las Foreign Keys al hacer COPY)
+    min_date = min(enc_dates.min(), item_dates.min())
+    max_date = max(enc_dates.max(), item_dates.max())
+    dim_date = _build_dim_date(min_date, max_date)
 
     return {
         "dim_patients": dim_patients,
         "dim_payers": dim_payers,
         "dim_organizations": dim_organizations,
         "dim_providers": dim_providers,
+        "dim_date": dim_date,
         "fact_encounters": fact_encounters,
         "fact_clinical_items": fact_clinical_items,
     }

@@ -82,6 +82,13 @@ def clean_payers(df_raw: pd.DataFrame) -> pd.DataFrame:
     df = df_raw.copy()
     df.columns = df.columns.str.lower()
 
+    df["name"] = (
+        df["name"]
+        .astype("string")
+        .str.strip()
+        .replace({"NO_INSURANCE": "No Insurance", "no_insurance": "No Insurance"})
+    )
+
     for col in ["address", "city", "state_headquartered", "phone"]:
         if col in df.columns:
             df[col] = df[col].astype("string").fillna("Not Applicable").str.strip()
@@ -91,7 +98,7 @@ def clean_payers(df_raw: pd.DataFrame) -> pd.DataFrame:
 
     name_lower = df["name"].str.lower()
     cond_payer = [
-        name_lower.str.contains("no_insurance", regex=False),
+        name_lower.str.contains(r"no[_ ]insurance", regex=True),
         name_lower.str.contains(r"medicare|medicaid|dual eligible|veterans|tricare", regex=True),
     ]
     cat_payer = ["Uninsured", "Public / Government"]
