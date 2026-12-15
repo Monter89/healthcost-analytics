@@ -143,11 +143,10 @@ flowchart LR
 
 ---
 
-### f) Links y Credenciales de Acceso (Despliegue Cloud)
+### f) Links y Acceso (Despliegue Cloud)
 
-- **URL Dashboard Metabase:** `http://<IP-PUBLICA-EC2>:4000` *(acceder vía `http://`, sin SSL)*
-- **Usuario de prueba:** `<USUARIO-METABASE>`
-- **Contraseña:** `<PASSWORD-METABASE>`
+- **URL Dashboard Metabase:** `http://32.201.57.117:4000/` *(acceder vía `http://`, sin SSL)*
+- **Credenciales de acceso (Perfil Viewer):** provistas de forma privada en la entrega oficial del proyecto.
 - **Repositorio GitHub:** `https://github.com/Monter89/healthcost-analytics`
 
 ---
